@@ -1,0 +1,87 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = "file:./dev.db"
+}
+
+model Task {
+  id        String    @id @default(cuid())
+  type      String    // ASR | SEGMENT | MATCH | PREVIEW
+  status    String    @default("PENDING") // PENDING | PROCESSING | COMPLETED | FAILED
+  progress  Int       @default(0)
+  error     String?
+  input     String?   // JSON string for task input params
+  inputHash String?
+  output    String?   // JSON string
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  subtitle  Subtitle?
+}
+
+model Subtitle {
+  id        String            @id @default(cuid())
+  taskId    String            @unique
+  task      Task              @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  rawText   String
+  segments  SubtitleSegment[]
+  createdAt DateTime          @default(now())
+  updatedAt DateTime          @updatedAt
+}
+
+model SubtitleSegment {
+  id                String        @id @default(cuid())
+  subtitleId        String
+  subtitle          Subtitle      @relation(fields: [subtitleId], references: [id], onDelete: Cascade)
+  index             Int           @default(0)
+  text              String
+  keywords          String        @default("[]") // JSON array string
+  topic             String?
+  pickedMaterialId  String?
+  matches           MatchResult[]
+  createdAt         DateTime      @default(now())
+  updatedAt         DateTime      @updatedAt
+}
+
+model Material {
+  id          String        @id @default(cuid())
+  name        String
+  type        String        @default("IMAGE") // IMAGE | VIDEO
+  fileUrl     String
+  thumbnailUrl String?
+  tags        String        @default("[]") // JSON array string
+  keywords    String        @default("[]") // JSON array string
+  embedding   String?       // JSON array of floats (SQLite doesn't support vector type)
+  matches     MatchResult[]
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+}
+
+model MatchResult {
+  id            String           @id @default(cuid())
+  segmentId     String
+  segment       SubtitleSegment  @relation(fields: [segmentId], references: [id], onDelete: Cascade)
+  materialId    String
+  material      Material         @relation(fields: [materialId], references: [id], onDelete: Cascade)
+  score         Float            @default(0)
+  matchKeywords String           @default("[]") // JSON array string
+  reason        String           @default("")
+  isPicked      Boolean          @default(false)
+  createdAt     DateTime         @default(now())
+  updatedAt     DateTime         @updatedAt
+}
+
+model AiAuditLog {
+  id           String   @id @default(cuid())
+  model        String
+  inputHash    String
+  inputPreview String   @default("")
+  output       String?  // JSON string
+  tokens       Int?
+  latency      Int?     // milliseconds
+  success      Boolean  @default(false)
+  error        String?
+  createdAt    DateTime @default(now())
+}
