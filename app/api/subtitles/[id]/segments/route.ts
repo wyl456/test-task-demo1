@@ -24,7 +24,7 @@ export async function PUT(
 
     // Update each segment
     for (const seg of segments) {
-      const updateData: any = {}
+      const updateData: Record<string, unknown> = {}
 
       if (typeof seg.index === 'number') updateData.index = seg.index
       if (typeof seg.text === 'string') updateData.text = seg.text

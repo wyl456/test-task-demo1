@@ -1,9 +1,21 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { z } from 'zod'
 import prisma from '@/lib/db'
 import { createTask, executeTask, updateTaskProgress } from '@/lib/task-manager'
 import { hashBuffer, saveUploadedFile } from '@/lib/server-utils'
 import { transcribeAudio } from '@/lib/ai/asr'
 import { segmentText } from '@/lib/ai/segmenter'
+
+const TextSubmitSchema = z.object({
+  text: z.string().min(1, '字幕文本不能为空').max(50000, '文本长度不能超过50000字'),
+})
+
+const ALLOWED_AUDIO_TYPES = [
+  'audio/mpeg', 'audio/mp3', 'audio/wav', 'audio/x-wav',
+  'video/mp4', 'video/webm', 'video/x-msvideo',
+] as const
+
+const ALLOWED_EXTENSIONS = ['.mp3', '.mp4', '.wav', '.webm', '.avi', '.m4a', '.ogg']
 
 export async function POST(request: NextRequest) {
   try {
@@ -12,11 +24,14 @@ export async function POST(request: NextRequest) {
     // Text paste mode
     if (contentType.includes('application/json')) {
       const body = await request.json()
-      const { text } = body
+      const parsed = TextSubmitSchema.safeParse(body)
 
-      if (!text || typeof text !== 'string' || text.trim().length === 0) {
-        return NextResponse.json({ error: '字幕文本不能为空' }, { status: 400 })
+      if (!parsed.success) {
+        const firstError = parsed.error.flatten().fieldErrors.text?.[0] || '输入无效'
+        return NextResponse.json({ error: firstError }, { status: 400 })
       }
+
+      const { text } = parsed.data
 
       const taskId = await createTask('SEGMENT', { type: 'text', length: text.length })
 
@@ -61,6 +76,22 @@ export async function POST(request: NextRequest) {
 
     if (!file) {
       return NextResponse.json({ error: '请上传文件或粘贴字幕文本' }, { status: 400 })
+    }
+
+    // Validate file extension
+    const ext = '.' + file.name.split('.').pop()?.toLowerCase()
+    if (!ALLOWED_EXTENSIONS.includes(ext)) {
+      return NextResponse.json({
+        error: `不支持的文件格式: ${ext}，支持: ${ALLOWED_EXTENSIONS.join(', ')}`,
+      }, { status: 400 })
+    }
+
+    // 50MB limit
+    const MAX_SIZE = 50 * 1024 * 1024
+    if (file.size > MAX_SIZE) {
+      return NextResponse.json({
+        error: `文件过大（${(file.size / 1024 / 1024).toFixed(1)}MB），最大支持 50MB`,
+      }, { status: 400 })
     }
 
     const buffer = Buffer.from(await file.arrayBuffer())

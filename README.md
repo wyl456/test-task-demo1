@@ -29,7 +29,8 @@
 
 ```bash
 # 1. 克隆项目
-cd subtitle-match-platform
+git clone https://github.com/wyl456/test-task-demo1.git
+cd test-task-demo1
 
 # 2. 安装依赖
 npm install
@@ -147,15 +148,62 @@ OPENAI_API_KEY=sk-xxx
 - **任务失败**：显示详细错误信息 + 一键重试
 - **重复上传**：文件 Hash 去重，直接返回已有结果
 
+## API 速查表
+
+| 方法 | 路径 | 说明 | 校验 |
+|------|------|------|------|
+| `POST` | `/api/tasks` | 创建任务（JSON: `{text}` 或 FormData: `file`） | Zod 校验，文件类型白名单，50MB 上限 |
+| `GET` | `/api/tasks/:id` | 查询任务状态、进度、关联字幕 | — |
+| `POST` | `/api/tasks/:id` | 重试失败任务（自动 cancel 旧任务） | 幂等，竞态保护 |
+| `GET` | `/api/tasks/sse?taskId=` | SSE 实时进度推送 | — |
+| `GET` | `/api/subtitles/:id` | 获取字幕全文 + 片段 + 匹配结果 | — |
+| `PUT` | `/api/subtitles/:id/segments` | 更新片段排序、文本、选择素材 | 数组校验 |
+| `POST` | `/api/match/batch` | 批量匹配全部片段 | 素材库非空校验 |
+| `PUT` | `/api/match/:matchId` | 人工选择/替换匹配结果 | — |
+| `GET` | `/api/materials` | 搜索/列出素材（支持 `?q=` `?type=`） | — |
+| `POST` | `/api/materials` | 上传素材（文件或 JSON） | — |
+| `PUT` | `/api/materials/:id` | 编辑素材信息 | — |
+| `DELETE` | `/api/materials/:id` | 删除素材（自动清理关联引用） | 存在性校验 |
+
 ## 面试验收核对表
 
-- [ ] 上传一段新的口播音频/视频/字幕文本
-- [ ] 查看任务状态和字幕生成/解析结果
-- [ ] 检查字幕语义分段是否合理
+- [ ] 粘贴一段中文文本 → 查看语义分段结果
+- [ ] 上传一段口播音频 → 查看语音识别 + 分段
 - [ ] 检查每个片段推荐的素材和匹配理由
+- [ ] 拖拽调整片段顺序 → 刷新页面确认持久化
 - [ ] 搜索关键词并人工替换素材
-- [ ] 刷新页面确认数据持久化
-- [ ] 模拟 AI 服务失败 → 查看错误提示和重试
+- [ ] 删除素材 → 确认已选该素材的片段自动回退
+- [ ] 素材库为空时点匹配 → 收到友好提示
+- [ ] 模拟 AI 服务失败（删除 API Key）→ 降级仍可用
+- [ ] 重启服务器 → PROCESSING 任务自动标记为 FAILED
+
+## 技术决策记录
+
+### 为什么选 SQLite 而不是 PostgreSQL？
+
+- **零运维**：SQLite 无需安装外部服务，一个文件即数据库，适合 Demo/个人工具场景
+- **可迁移**：通过 Prisma ORM 抽象，切换到 PostgreSQL 只需改 `datasource` 一行配置
+- **权衡**：不支持向量类型，Embedding 以 JSON 字符串存储；无连接池，并发受限
+
+### 为什么选 SSE 而不是 WebSocket？
+
+- **单向推送**：任务进度只需服务端→客户端推送，SSE 比 WebSocket 更轻量
+- **原生支持**：Next.js Route Handler 原生支持 `ReadableStream`，零依赖
+- **自动重连**：浏览器 `EventSource` 内置自动重连机制
+- **权衡**：SSE 在 HTTP/1.1 下受浏览器 6 连接限制；服务端重启后连接断开
+
+### 为什么用内存队列而不是 Redis/BullMQ？
+
+- **规模适配**：Demo 场景并发任务数 < 100，内存队列足够
+- **简化部署**：无需额外 Redis 实例
+- **已知局限**：服务器重启任务丢失 → 启动时扫描 `PROCESSING` 任务并标记为 `FAILED` 来补偿
+- **生产场景**：可平滑升级到 BullMQ + Redis，接口已通过 `executeTask` 封装
+
+### 踩过的坑
+
+1. **Whisper API 文件上传**：Node.js `Buffer` 需先转为 `Blob` 再构造 `File` 对象才能被 OpenAI SDK 接受
+2. **Prisma + SQLite 无枚举**：`Task.type` 和 `Task.status` 用 `String` 代替枚举，业务层通过 TypeScript 字面量类型约束
+3. **DnD Kit + Next.js Strict Mode**：开发环境下 React StrictMode 双次渲染可能导致拖拽传感器未正确清理，需在 `useEffect` cleanup 中正确处理
 
 ## License
 

@@ -37,7 +37,7 @@ export async function PUT(
     const body = await request.json()
     const { name, tags, keywords } = body
 
-    const updateData: any = {}
+    const updateData: Record<string, unknown> = {}
     if (name !== undefined) updateData.name = name
     if (tags !== undefined) updateData.tags = JSON.stringify(tags)
     if (keywords !== undefined) updateData.keywords = JSON.stringify(keywords)
@@ -65,6 +65,18 @@ export async function DELETE(
   { params }: { params: { id: string } }
 ) {
   try {
+    const existing = await prisma.material.findUnique({ where: { id: params.id } })
+    if (!existing) {
+      return NextResponse.json({ error: '素材不存在' }, { status: 404 })
+    }
+
+    // Clean up references: remove pickedMaterialId from segments that reference this material
+    await prisma.subtitleSegment.updateMany({
+      where: { pickedMaterialId: params.id },
+      data: { pickedMaterialId: null },
+    })
+
+    // MatchResult will be cascade-deleted; we're good
     await prisma.material.delete({
       where: { id: params.id },
     })

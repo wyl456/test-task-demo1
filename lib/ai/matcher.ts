@@ -2,6 +2,8 @@ import { getAnthropicClient } from './client'
 import { getEmbedding, cosineSimilarity } from './embedding'
 import { logAiCall } from './audit'
 import prisma from '@/lib/db'
+import type { Material } from '@prisma/client'
+import type Anthropic from '@anthropic-ai/sdk'
 
 export interface MatchCandidate {
   materialId: string
@@ -54,15 +56,15 @@ export async function matchSegment(
 async function embeddingMatch(
   segmentText: string,
   segmentKeywords: string[],
-  materials: any[],
-  client: any,
+  materials: Material[],
+  client: Anthropic,
 ): Promise<MatchCandidate[]> {
   // Step 1: Compute embedding for segment
   const segmentEmbedding = await getEmbedding(segmentText)
 
   // Step 2: Ensure all materials have embeddings
   const scoredMaterials = await Promise.all(
-    materials.map(async (m: any) => {
+    materials.map(async (m: Material) => {
       let embedding: number[]
       if (m.embedding) {
         embedding = JSON.parse(m.embedding)
@@ -135,7 +137,7 @@ ${materialDescriptions}
 function keywordMatch(
   segmentText: string,
   segmentKeywords: string[],
-  materials: any[],
+  materials: Material[],
 ): MatchCandidate[] {
   const results: MatchCandidate[] = []
 
@@ -193,7 +195,7 @@ function keywordMatch(
 function ruleBasedMatch(
   segmentText: string,
   segmentTopic: string | null,
-  materials: any[],
+  materials: Material[],
 ): MatchCandidate[] {
   // Topic -> material tag mapping
   const topicMap: Record<string, string[]> = {
@@ -206,7 +208,7 @@ function ruleBasedMatch(
 
   const preferredTags = topicMap[segmentTopic || ''] || ['生活', '科技', '自然']
 
-  const results: MatchCandidate[] = materials.map((m: any) => {
+  const results: MatchCandidate[] = materials.map((m: Material) => {
     const tags: string[] = JSON.parse(m.tags || '[]')
     const overlap = tags.filter(t => preferredTags.includes(t))
     const score = overlap.length > 0 ? overlap.length * 3 : 1

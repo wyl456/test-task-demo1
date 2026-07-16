@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
+import type { Prisma } from '@prisma/client'
 import prisma from '@/lib/db'
 import { saveUploadedFile } from '@/lib/server-utils'
 import { autoTagMaterial } from '@/lib/ai/tagger'
@@ -9,7 +10,7 @@ export async function GET(request: NextRequest) {
     const q = searchParams.get('q') || ''
     const type = searchParams.get('type') || ''
 
-    const where: any = {}
+    const where: Prisma.MaterialWhereInput = {}
 
     if (type && (type === 'IMAGE' || type === 'VIDEO')) {
       where.type = type

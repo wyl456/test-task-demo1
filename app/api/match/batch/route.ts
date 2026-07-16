@@ -12,6 +12,12 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'subtitleId 不能为空' }, { status: 400 })
     }
 
+    // Check materials exist before starting
+    const materialCount = await prisma.material.count()
+    if (materialCount === 0) {
+      return NextResponse.json({ error: '素材库为空，请先在「素材库」页面上传素材' }, { status: 400 })
+    }
+
     const subtitle = await prisma.subtitle.findUnique({
       where: { id: subtitleId },
       include: {

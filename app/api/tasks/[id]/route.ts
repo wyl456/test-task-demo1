@@ -55,10 +55,22 @@ export async function POST(
     }
 
     if (task.status === 'PROCESSING') {
-      // Cancel and retry
+      // Cancel the in-progress task and wait for it to finish rolling back
       cancelTask(params.id)
-      // Small delay to let cancellation propagate
-      await new Promise(resolve => setTimeout(resolve, 500))
+      // Poll until the task is no longer PROCESSING (cancelled → FAILED)
+      for (let i = 0; i < 30; i++) {
+        await new Promise(resolve => setTimeout(resolve, 200))
+        const current = await prisma.task.findUnique({ where: { id: params.id } })
+        if (current?.status !== 'PROCESSING') break
+      }
+      // Force-reset if still stuck
+      const stillRunning = await prisma.task.findUnique({ where: { id: params.id } })
+      if (stillRunning?.status === 'PROCESSING') {
+        await prisma.task.update({
+          where: { id: params.id },
+          data: { status: 'FAILED', error: '任务被中断后重试', progress: 0 },
+        })
+      }
     }
 
     // Reset task status

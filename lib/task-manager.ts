@@ -152,3 +152,17 @@ export function getRunningTaskIds(): string[] {
 export function encodeSSE(data: Record<string, unknown>): string {
   return `data: ${JSON.stringify(data)}\n\n`
 }
+
+/**
+ * Recover stale tasks marked as PROCESSING after server restart.
+ * Call once at application startup.
+ */
+export async function recoverStaleTasks(): Promise<number> {
+  const stale = await prisma.task.findMany({
+    where: { status: 'PROCESSING' },
+  })
+  for (const task of stale) {
+    await updateTaskStatus(task.id, 'FAILED', '服务器重启，任务中断')
+  }
+  return stale.length
+}
